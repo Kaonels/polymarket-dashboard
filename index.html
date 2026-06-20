@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polymarket Trading Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7/dist/ethers.umd.min.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4/fonts/remixicon.css" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'monospace'],
+        },
+        colors: {
+          surface: { DEFAULT: '#0a0e17', light: '#111827', lighter: '#1a2235', border: '#1e293b' },
+          accent: { DEFAULT: '#6366f1', light: '#818cf8', dark: '#4f46e5' },
+          success: { DEFAULT: '#10b981', light: '#34d399' },
+          danger: { DEFAULT: '#ef4444', light: '#f87171' },
+          warning: { DEFAULT: '#f59e0b', light: '#fbbf24' },
+          info: { DEFAULT: '#3b82f6', light: '#60a5fa' },
+        }
+      }
+    }
+  }
+</script>
+<style>
+  * { font-family: 'Inter', sans-serif; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  
+  body {
+    background: #0a0e17;
+    background-image: 
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99,102,241,0.08), transparent),
+      radial-gradient(ellipse 50% 80% at 20% 80%, rgba(16,185,129,0.04), transparent);
+  }
+  
+  .glass {
+    background: rgba(17, 24, 39, 0.7);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.06);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+  }
+  
+  .glass-hover:hover {
+    border-color: rgba(99,102,241,0.2);
+    box-shadow: 0 4px 32px rgba(99,102,241,0.08);
+  }
+  
+  .glow-text {
+    background: linear-gradient(135deg, #818cf8 0%, #6366f1 40%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  
+  .btn {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200;
+    @apply active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: white;
+    box-shadow: 0 2px 12px rgba(99,102,241,0.25);
+  }
+  .btn-primary:hover { background: linear-gradient(135deg, #818cf8, #6366f1); box-shadow: 0 4px 20px rgba(99,102,241,0.35); }
+  .btn-secondary { @apply bg-white/5 text-slate-300 border border-white/10; }
+  .btn-secondary:hover { @apply bg-white/10 border-white/15; }
+  .btn-success { background: rgba(16,185,129,0.12); color: #34d399; border: 1px solid rgba(16,185,129,0.2); }
+  .btn-success:hover { background: rgba(16,185,129,0.2); }
+  .btn-danger { background: rgba(239,68,68,0.12); color: #f87171; border: 1px solid rgba(239,68,68,0.2); }
+  .btn-danger:hover { background: rgba(239,68,68,0.2); }
+  
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold tracking-wide;
+  }
+  
+  .stat-card {
+    @apply glass rounded-2xl p-5 transition-all duration-300 hover:border-white/10;
+  }
+  
+  .pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+  
+  .fade-in { animation: fadeIn 0.4s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  
+  .slide-up { animation: slideUp 0.5s ease-out; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+  
+  .grid-pattern {
+    background-image: 
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  
+  .ring-glow {
+    box-shadow: 0 0 0 1px rgba(99,102,241,0.2), 0 0 20px rgba(99,102,241,0.08);
+  }
+</style>
+</head>
+<body class="min-h-screen text-slate-200 grid-pattern">
+
+<!-- Navigation -->
+<nav class="sticky top-0 z-50 glass border-b border-white/5">
+  <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-lg shadow-lg shadow-indigo-500/20">
+        🦞
+      </div>
+      <div>
+        <h1 class="text-base font-bold text-white tracking-tight">Trading Bot</h1>
+        <p class="text-[11px] text-slate-500 font-medium tracking-wide">POLYMARKET · WEATHER + BTC</p>
+      </div>
+    </div>
+    
+    <div class="flex items-center gap-3">
+      <!-- Status -->
+      <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/5 text-xs">
+        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+        <span id="statusLabel" class="text-slate-400 font-medium">Connecting</span>
+      </div>
+      
+      <!-- API URL -->
+      <div class="relative">
+        <i class="ri-link absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 text-xs"></i>
+        <input id="apiUrl" value="auto" 
+               class="mono text-xs bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-2 w-44 text-slate-400 focus:outline-none focus:border-indigo-500/30 focus:ring-2 focus:ring-indigo-500/10 transition-all"
+               placeholder="API URL">
+      </div>
+      
+      <!-- Wallet -->
+      <button id="walletBtn" onclick="connectWallet()" class="btn btn-secondary text-xs py-2">
+        <i class="ri-wallet-3-line"></i>
+        <span id="walletText">Connect</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-6 py-8 space-y-6">
+
+  <!-- Stats Row -->
+  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 slide-up">
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-indigo-500/10 text-indigo-400">
+        <i class="ri-funds-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">Bankroll</p>
+      <p id="bankroll" class="text-xl font-bold text-white mono tracking-tight">—</p>
+    </div>
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-amber-500/10 text-amber-400">
+        <i class="ri-bit-coin-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">BTC</p>
+      <p id="btcPrice" class="text-xl font-bold text-amber-400 mono tracking-tight">—</p>
+    </div>
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-emerald-500/10 text-emerald-400">
+        <i class="ri-swap-box-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">Trades</p>
+      <p id="totalTrades" class="text-xl font-bold text-white mono tracking-tight">—</p>
+    </div>
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-sky-500/10 text-sky-400">
+        <i class="ri-trophy-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">Win Rate</p>
+      <p id="winRate" class="text-xl font-bold text-emerald-400 mono tracking-tight">—</p>
+    </div>
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-orange-500/10 text-orange-400">
+        <i class="ri-flashlight-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">BTC Sigs</p>
+      <p id="btcSignalCount" class="text-xl font-bold text-white mono tracking-tight">—</p>
+    </div>
+    <div class="stat-card text-center">
+      <div class="flex items-center justify-center w-8 h-8 mx-auto mb-3 rounded-lg bg-violet-500/10 text-violet-400">
+        <i class="ri-sun-line text-sm"></i>
+      </div>
+      <p class="text-[11px] text-slate-500 font-medium uppercase tracking-widest mb-1">Weather</p>
+      <p id="weatherMktCount" class="text-xl font-bold text-white mono tracking-tight">—</p>
+    </div>
+  </div>
+
+  <!-- Control Bar -->
+  <div class="glass rounded-2xl p-4 flex flex-wrap items-center gap-3 fade-in">
+    <button onclick="triggerScan()" class="btn btn-primary">
+      <i class="ri-radar-line"></i> Scan Now
+    </button>
+    <div class="w-px h-6 bg-white/10"></div>
+    <button onclick="startBot()" class="btn btn-success">
+      <i class="ri-play-fill"></i> Start
+    </button>
+    <button onclick="stopBot()" class="btn btn-danger">
+      <i class="ri-stop-fill"></i> Stop
+    </button>
+    <button onclick="resetBot()" class="btn btn-secondary">
+      <i class="ri-refresh-line"></i> Reset
+    </button>
+    <button onclick="settleTrades()" class="btn btn-secondary">
+      <i class="ri-check-double-line"></i> Settle
+    </button>
+    <div class="grow"></div>
+    <span id="lastUpdate" class="text-[11px] text-slate-600 mono">—</span>
+    <select id="refreshRate" onchange="setRefresh()" class="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400 focus:outline-none focus:border-indigo-500/30">
+      <option value="5">5s</option>
+      <option value="15" selected>15s</option>
+      <option value="30">30s</option>
+      <option value="60">60s</option>
+    </select>
+  </div>
+
+  <!-- Main Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    
+    <!-- LEFT: BTC Signals (spans 2 cols) -->
+    <div class="lg:col-span-2 space-y-6">
+      
+      <!-- BTC Signals Table -->
+      <div class="glass rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-5">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
+              <i class="ri-bit-coin-line"></i>
+            </div>
+            <div>
+              <h2 class="font-semibold text-white">BTC 5-Minute Signals</h2>
+              <p class="text-[11px] text-slate-500">Real-time microstructure analysis</p>
+            </div>
+          </div>
+          <span id="btcSignalBadge" class="badge bg-amber-500/10 text-amber-400 border border-amber-500/20">0 ACTIVE</span>
+        </div>
+        <div class="overflow-x-auto -mx-1">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-[11px] text-slate-500 font-medium uppercase tracking-wider border-b border-white/5">
+                <th class="text-left py-3 pl-1">Market</th>
+                <th class="text-center py-3">Direction</th>
+                <th class="text-center py-3">Model</th>
+                <th class="text-center py-3">Market</th>
+                <th class="text-center py-3">Edge</th>
+                <th class="text-center py-3">RSI</th>
+                <th class="text-center py-3 pr-1">Action</th>
+              </tr>
+            </thead>
+            <tbody id="btcSignalsBody">
+              <tr><td colspan="7" class="text-center py-12 text-slate-600 text-sm">Loading signals…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- BTC Microstructure -->
+      <div class="glass rounded-2xl p-6 fade-in">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400">
+            <i class="ri-line-chart-line"></i>
+          </div>
+          <div>
+            <h2 class="font-semibold text-white">Microstructure</h2>
+            <p class="text-[11px] text-slate-500">1-min candle indicators</p>
+          </div>
+        </div>
+        <div id="microstructure" class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div class="bg-white/[0.03] rounded-xl p-4 text-center border border-white/5">
+            <p class="text-[10px] text-slate-500 uppercase tracking-wider mb-2">RSI (14)</p>
+            <p id="rsi" class="text-2xl font-bold mono text-amber-400">—</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-4 text-center border border-white/5">
+            <p class="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Mom 1m</p>
+            <p id="mom1m" class="text-2xl font-bold mono text-sky-400">—</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-4 text-center border border-white/5">
+            <p class="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Mom 5m</p>
+            <p id="mom5m" class="text-2xl font-bold mono text-sky-400">—</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-4 text-center border border-white/5">
+            <p class="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Mom 15m</p>
+            <p id="mom15m" class="text-2xl font-bold mono text-sky-400">—</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-4 text-center border border-white/5">
+            <p class="text-[10px] text-slate-500 uppercase tracking-wider mb-2">VWAP Dev</p>
+            <p id="vwap" class="text-2xl font-bold mono text-violet-400">—</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Weather + Trades -->
+    <div class="space-y-6">
+      
+      <!-- Weather Forecasts -->
+      <div class="glass rounded-2xl p-6 fade-in">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-8 h-8 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-400">
+            <i class="ri-sun-line"></i>
+          </div>
+          <div>
+            <h2 class="font-semibold text-white">Weather Forecasts</h2>
+            <p class="text-[11px] text-slate-500">GFS Ensemble · 31 members</p>
+          </div>
+        </div>
+        <div id="weatherForecasts" class="space-y-3">
+          <p class="text-slate-600 text-sm text-center py-6">Loading…</p>
+        </div>
+        <div id="weatherSignalsSection" class="mt-4 pt-4 border-t border-white/5 hidden">
+          <h3 class="text-[11px] font-semibold text-sky-400 uppercase tracking-wider mb-3">Active Signals</h3>
+          <div id="weatherSignalsList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Recent Trades -->
+      <div class="glass rounded-2xl p-6 fade-in">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+            <i class="ri-swap-box-line"></i>
+          </div>
+          <div>
+            <h2 class="font-semibold text-white">Recent Trades</h2>
+            <p class="text-[11px] text-slate-500">Paper trading ledger</p>
+          </div>
+        </div>
+        <div id="recentTrades" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <p class="text-slate-600 text-sm text-center py-6">No trades yet</p>
+        </div>
+      </div>
+
+      <!-- Config -->
+      <div class="glass rounded-2xl p-6 fade-in">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-slate-400">
+            <i class="ri-settings-3-line"></i>
+          </div>
+          <h2 class="font-semibold text-white">Strategy Config</h2>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">Mode</span>
+            <p class="font-semibold text-white mt-0.5">Paper Trading</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">Kelly</span>
+            <p class="font-semibold text-white mt-0.5 mono">0.15x</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">BTC Edge</span>
+            <p class="font-semibold text-white mt-0.5 mono">≥ 2%</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">WX Edge</span>
+            <p class="font-semibold text-white mt-0.5 mono">≥ 8%</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">Max BTC</span>
+            <p class="font-semibold text-white mt-0.5 mono">$75</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">Max WX</span>
+            <p class="font-semibold text-white mt-0.5 mono">$100</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">BTC Scan</span>
+            <p class="font-semibold text-white mt-0.5 mono">60s</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 border border-white/5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider">WX Scan</span>
+            <p class="font-semibold text-white mt-0.5 mono">5min</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Log -->
+  <div class="glass rounded-2xl p-6 fade-in">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-slate-400">
+          <i class="ri-terminal-box-line"></i>
+        </div>
+        <div>
+          <h2 class="font-semibold text-white">Event Log</h2>
+          <p class="text-[11px] text-slate-500">Real-time bot activity</p>
+        </div>
+      </div>
+      <button onclick="document.getElementById('eventLog').innerHTML = ''" class="text-[11px] text-slate-600 hover:text-slate-400 transition-colors">Clear</button>
+    </div>
+    <div id="eventLog" class="mono text-[11px] max-h-48 overflow-y-auto space-y-1.5 text-slate-500 pr-1"></div>
+  </div>
+
+</main>
+
+<script>
+// ─── State ───
+const $ = id => document.getElementById(id);
+const API = () => {
+  const url = $('apiUrl').value;
+  if (url === 'auto') return window.location.origin;
+  if (url.startsWith('http')) return url;
+  return window.location.origin;
+};
+let wallet = null, walletAddress = null, refreshTimer = null;
+
+// ─── API ───
+async function api(path, method='GET', body=null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  try {
+    const base = API();
+    const res = await fetch(`${base}${path}`, opts);
+    if (!res.ok) throw new Error(`${res.status}`);
+    $('statusDot').className = 'w-2 h-2 rounded-full bg-emerald-400 pulse';
+    $('statusLabel').innerText = 'Connected';
+    $('statusBadge').className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs';
+    return await res.json();
+  } catch(e) {
+    $('statusDot').className = 'w-2 h-2 rounded-full bg-red-400';
+    $('statusLabel').innerText = 'Offline';
+    $('statusBadge').className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-xs';
+    return null;
+  }
+}
+
+// ─── Wallet ───
+async function connectWallet() {
+  if (!window.ethereum) return alert('Install MetaMask or Web3 wallet');
+  try {
+    const p = new ethers.providers.Web3Provider(window.ethereum);
+    await p.send('eth_requestAccounts', []);
+    const s = p.getSigner();
+    wallet = s; walletAddress = await s.getAddress();
+    $('walletText').innerText = `${walletAddress.slice(0,5)}…${walletAddress.slice(-3)}`;
+    $('walletBtn').className = 'btn btn-success text-xs py-2';
+    logEvent('🔐 Wallet connected', 'text-emerald-400');
+  } catch(e) { logEvent(`Wallet error: ${e.message}`, 'text-red-400'); }
+}
+
+// ─── Controls ───
+async function triggerScan() { logEvent('🔍 Manual scan triggered…', 'text-amber-400'); const r = await api('/api/run-scan', 'POST'); if (r) { logEvent('✅ Scan complete', 'text-emerald-400'); fetchAll(); } }
+async function startBot() { await api('/api/bot/start', 'POST'); logEvent('▶️ Bot started', 'text-emerald-400'); fetchAll(); }
+async function stopBot() { await api('/api/bot/stop', 'POST'); logEvent('⏸️ Bot paused', 'text-amber-400'); fetchAll(); }
+async function resetBot() { if (confirm('Reset all trades and bankroll?')) { await api('/api/bot/reset', 'POST'); logEvent('🔄 Bot reset', 'text-amber-400'); fetchAll(); } }
+async function settleTrades() { await api('/api/settle-trades', 'POST'); logEvent('📊 Settlement check triggered', 'text-sky-400'); fetchAll(); }
+
+async function executeSignal(ticker, dir, price, size) {
+  if (!wallet) return alert('Connect wallet first');
+  logEvent(`🦞 Exec: ${dir.toUpperCase()} ${ticker} @ ${(price*100).toFixed(0)}% × $${size}`, 'text-indigo-400');
+  const r = await api('/api/simulate-trade', 'POST', { market_ticker: ticker, direction: dir, entry_price: price, size, wallet: walletAddress });
+  if (r) { logEvent('✅ Trade executed', 'text-emerald-400'); fetchAll(); }
+}
+
+function logEvent(msg, cls='text-slate-500') {
+  const log = $('eventLog');
+  const t = new Date().toLocaleTimeString('en-US', { hour12: false });
+  log.innerHTML = `<div class="${cls}"><span class="text-slate-700">${t}</span>  ${msg}</div>` + log.innerHTML;
+  if (log.children.length > 80) log.lastChild?.remove();
+}
+
+// ─── Render ───
+function fetchAll() {
+  api('/api/dashboard').then(d => { if (d) { renderDashboard(d); $('lastUpdate').innerText = new Date().toLocaleTimeString('en-US', { hour12: false }); } });
+}
+
+function renderDashboard(d) {
+  const s = d.stats || {};
+  $('bankroll').innerText = `$${(s.bankroll||0).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:0})}`;
+  $('btcPrice').innerText = `$${(d.btc_price?.price||0).toLocaleString()}`;
+  $('totalTrades').innerText = s.total_trades || 0;
+  $('winRate').innerText = `${((s.win_rate||0)*100).toFixed(0)}%`;
+  const signals = d.active_signals || [];
+  $('btcSignalCount').innerText = signals.length;
+  $('btcSignalBadge').innerText = `${signals.length} ACTIVE`;
+  $('weatherMktCount').innerText = (d.weather_signals||[]).length;
+
+  // Microstructure
+  const ms = d.microstructure || {};
+  $('rsi').innerText = ms.rsi?.toFixed(1) || '—';
+  $('mom1m').innerText = ms.momentum_1m ? `${(ms.momentum_1m*100).toFixed(2)}%` : '—';
+  $('mom5m').innerText = ms.momentum_5m ? `${(ms.momentum_5m*100).toFixed(2)}%` : '—';
+  $('mom15m').innerText = ms.momentum_15m ? `${(ms.momentum_15m*100).toFixed(2)}%` : '—';
+  $('vwap').innerText = ms.vwap_deviation ? `${(ms.vwap_deviation*100).toFixed(2)}%` : '—';
+
+  // BTC Signals
+  const tbody = $('btcSignalsBody');
+  if (!signals.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-12 text-slate-600">No active signals</td></tr>';
+  } else {
+    tbody.innerHTML = signals.map(s => {
+      const e = (s.edge||0)*100, p = (s.model_probability||0)*100, mp = (s.market_price||0)*100;
+      const d = s.direction||'—', dc = d==='up'?'text-emerald-400 bg-emerald-500/10 border-emerald-500/20':'text-red-400 bg-red-500/10 border-red-500/20';
+      const ec = Math.abs(e)>2 ? (e>0?'text-emerald-400':'text-red-400') : 'text-slate-400';
+      return `<tr class="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">
+        <td class="py-3 pl-1 mono text-xs text-slate-300">${(s.market_title||'?').slice(0,35)}</td>
+        <td class="text-center py-3"><span class="badge ${dc} uppercase text-[10px]">${d}</span></td>
+        <td class="text-center py-3 mono text-xs text-white font-semibold">${p.toFixed(1)}%</td>
+        <td class="text-center py-3 mono text-xs text-slate-400">${mp.toFixed(1)}%</td>
+        <td class="text-center py-3 mono text-xs font-bold ${ec}">${e>0?'+':''}${e.toFixed(1)}%</td>
+        <td class="text-center py-3 mono text-xs text-slate-400">${(s.rsi||0).toFixed(0)}</td>
+        <td class="text-center py-3 pr-1">
+          <button onclick="executeSignal('${s.market_ticker||''}','${d}',${s.market_price||0.5},75)"
+                  class="btn btn-primary !py-1.5 !px-3 text-[11px]" ${Math.abs(e)<2?'disabled':''}>
+            Trade
+          </button>
+        </td></tr>`;
+    }).join('');
+  }
+
+  // Weather
+  const fcasts = d.weather_forecasts || [];
+  $('weatherForecasts').innerHTML = fcasts.map(f => `
+    <div class="bg-white/[0.03] rounded-xl p-3.5 border border-white/5">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-semibold text-sm text-white">${f.city_name}</span>
+        <span class="text-[10px] text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded-md font-medium">${(f.ensemble_agreement*100).toFixed(0)}%</span>
+      </div>
+      <div class="flex justify-between text-xs mb-1">
+        <span class="text-slate-500">High</span>
+        <span class="mono text-white font-semibold">${f.mean_high?.toFixed(1)}°F <span class="text-slate-600 font-normal">±${f.std_high?.toFixed(1)}</span></span>
+      </div>
+      <div class="flex justify-between text-xs">
+        <span class="text-slate-500">Low</span>
+        <span class="mono text-slate-400">${f.mean_low?.toFixed(1)}°F</span>
+      </div>
+      <div class="w-full bg-white/5 rounded-full h-1 mt-2.5 overflow-hidden">
+        <div class="bg-gradient-to-r from-sky-500 to-indigo-500 h-1 rounded-full transition-all duration-700" style="width:${f.ensemble_agreement*100}%"></div>
+      </div>
+    </div>
+  `).join('');
+
+  const ws = d.weather_signals || [];
+  const wss = $('weatherSignalsSection'), wsl = $('weatherSignalsList');
+  if (ws.length) {
+    wss.classList.remove('hidden');
+    wsl.innerHTML = ws.map(s => `
+      <div class="bg-sky-500/5 rounded-xl p-2.5 flex items-center justify-between text-xs border border-sky-500/10">
+        <div><span class="font-semibold text-white">${s.city_name||'?'}</span> <span class="text-slate-500 ml-1">+${((s.edge||0)*100).toFixed(0)}% edge</span></div>
+        <button class="btn btn-primary !py-1 !px-2.5 text-[10px]" onclick="executeSignal('${s.market_id||''}','${s.direction||'yes'}',${s.market_price||0.5},100)">Trade</button>
+      </div>
+    `).join('');
+  } else wss.classList.add('hidden');
+
+  // Trades
+  const trades = d.recent_trades || [];
+  $('recentTrades').innerHTML = trades.length ? trades.map(t => {
+    const pnl = t.pnl||0, pc = pnl>0?'text-emerald-400':pnl<0?'text-red-400':'text-slate-400';
+    const d = t.direction||'—', dc = d==='up'?'text-emerald-400 bg-emerald-500/10':'text-red-400 bg-red-500/10';
+    return `<div class="bg-white/[0.03] rounded-xl p-3 flex items-center justify-between text-xs border border-white/5">
+      <div class="flex items-center gap-2">
+        <span class="badge ${dc} uppercase text-[10px]">${d}</span>
+        <span class="mono text-slate-400">${(t.market_title||t.event_slug||'?').slice(0,22)}</span>
+      </div>
+      <div><span class="mono text-white font-semibold">$${t.stake?.toFixed(0)||0}</span><span class="mono ${pc} ml-2">${pnl>=0?'+':''}$${pnl.toFixed(2)}</span></div>
+    </div>`;
+  }).join('') : '<p class="text-slate-600 text-sm text-center py-6">No trades yet</p>';
+}
+
+function setRefresh() { clearInterval(refreshTimer); refreshTimer = setInterval(fetchAll, parseInt($('refreshRate').value)*1000); }
+
+fetchAll(); setRefresh();
+logEvent('🦞 Dashboard ready', 'text-indigo-400');
+</script>
+</body>
+</html>
